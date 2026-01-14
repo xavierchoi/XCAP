@@ -30,7 +30,6 @@ export interface EditorSettings {
   background: BackgroundSettings;
   padding: number;
   borderRadius: number;
-  mode: 'original' | 'clean';
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -40,5 +39,4 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   },
   padding: 32,
   borderRadius: 16,
-  mode: 'original',
 };

@@ -6,11 +6,24 @@ function isXPage(): boolean {
   return hostname === 'x.com' || hostname === 'twitter.com';
 }
 
+const PRIMARY_TWEET_SELECTOR = 'article[data-testid="tweet"]';
+const FALLBACK_TWEET_SELECTOR = 'article[role="article"]';
+
+function hasMenuButton(element: HTMLElement): boolean {
+  return element.querySelector('button[aria-haspopup="menu"]') !== null;
+}
+
 function findTweetElements(): HTMLElement[] {
   try {
-    return Array.from(
-      document.querySelectorAll('article[data-testid="tweet"]')
+    const primaryTweets = Array.from(
+      document.querySelectorAll(PRIMARY_TWEET_SELECTOR)
     ) as HTMLElement[];
+
+    const candidates = primaryTweets.length
+      ? primaryTweets
+      : (Array.from(document.querySelectorAll(FALLBACK_TWEET_SELECTOR)) as HTMLElement[]);
+
+    return candidates.filter(hasMenuButton);
   } catch {
     return [];
   }
@@ -46,6 +59,14 @@ function processNewTweets(): void {
 let observer: MutationObserver | null = null;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+function isTweetCandidate(node: HTMLElement): boolean {
+  if (node.matches(PRIMARY_TWEET_SELECTOR)) return true;
+  if (node.matches(FALLBACK_TWEET_SELECTOR)) {
+    return hasMenuButton(node);
+  }
+  return false;
+}
+
 function cleanup(): void {
   if (observer) {
     observer.disconnect();
@@ -63,10 +84,32 @@ function initializeObserver(): void {
 
   try {
     observer = new MutationObserver((mutations) => {
-      // childList mutation이 있으면 처리 (필터링 완화)
-      const hasRelevantChange = mutations.some(mutation =>
-        mutation.type === 'childList' && mutation.addedNodes.length > 0
-      );
+      const hasRelevantChange = mutations.some((mutation) => {
+        if (mutation.type !== 'childList' || mutation.addedNodes.length === 0) {
+          return false;
+        }
+
+        return Array.from(mutation.addedNodes).some((node) => {
+          if (!(node instanceof HTMLElement)) {
+            return false;
+          }
+
+          if (isTweetCandidate(node)) {
+            return true;
+          }
+
+          if (node.querySelector?.(PRIMARY_TWEET_SELECTOR)) {
+            return true;
+          }
+
+          const fallbackCandidates = Array.from(
+            node.querySelectorAll?.(FALLBACK_TWEET_SELECTOR) ?? []
+          );
+          return fallbackCandidates.some((candidate) =>
+            candidate instanceof HTMLElement ? hasMenuButton(candidate) : false
+          );
+        });
+      });
 
       if (!hasRelevantChange) return;
 
@@ -77,11 +120,7 @@ function initializeObserver(): void {
       }, 500);
     });
 
-    // 타임라인 컨테이너만 감시 (전체 body 대신)
-    const timeline = document.querySelector('main[role="main"]');
-    const target = timeline || document.body;
-
-    observer.observe(target, {
+    observer.observe(document.body, {
       childList: true,
       subtree: true,
     });

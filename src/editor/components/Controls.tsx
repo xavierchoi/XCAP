@@ -16,91 +16,38 @@ interface SliderControlProps {
 }
 
 function SliderControl({ label, value, min, max, unit = 'px', onChange }: SliderControlProps): JSX.Element {
-  const percentage = ((value - min) / (max - min)) * 100;
-
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-baseline justify-between">
-        <label className="text-[13px] font-medium text-[#1D1D1F]">
+        <label className="font-mono text-[10px] text-[var(--text-muted)] uppercase tracking-wider">
           {label}
         </label>
-        <span className="text-[13px] font-medium text-[#86868B] tabular-nums">
+        <span className="font-mono text-[11px] text-[var(--text-secondary)] tabular-nums">
           {value}{unit}
         </span>
       </div>
-      <div className="relative h-[6px] bg-[#E5E5EA] rounded-full">
-        {/* Track fill */}
-        <div
-          className="absolute left-0 top-0 h-full bg-[#1D9BF0] rounded-full transition-all duration-150"
-          style={{ width: `${percentage}%` }}
-        />
-        {/* Thumb indicator */}
-        <div
-          className="absolute top-1/2 -translate-y-1/2 w-[18px] h-[18px] bg-white rounded-full shadow-md border border-black/[0.04] transition-all duration-150"
-          style={{ left: `calc(${percentage}% - 9px)` }}
-        />
-        <input
-          type="range"
-          min={min}
-          max={max}
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value))}
-          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-        />
-      </div>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full"
+      />
     </div>
   );
 }
 
 export default function Controls({ settings, onChange }: ControlsProps): JSX.Element {
-  function handleModeChange(mode: 'original' | 'clean'): void {
-    onChange({ mode });
-  }
-
   function handleBackgroundChange(background: BackgroundSettings): void {
     onChange({ background });
   }
 
   return (
-    <div className="space-y-7">
-      {/* Mode Toggle */}
-      <section>
-        <label className="text-[13px] font-medium text-[#1D1D1F] mb-3 block">
-          Capture Mode
-        </label>
-        <div className="flex p-1 bg-[#F5F5F7] rounded-[10px]">
-          <button
-            onClick={() => handleModeChange('original')}
-            className={`flex-1 py-2 px-4 rounded-[8px] text-[13px] font-medium transition-all duration-200 ${
-              settings.mode === 'original'
-                ? 'bg-white text-[#1D1D1F] shadow-sm'
-                : 'text-[#86868B] hover:text-[#1D1D1F]'
-            }`}
-          >
-            Original
-          </button>
-          <button
-            onClick={() => handleModeChange('clean')}
-            className={`flex-1 py-2 px-4 rounded-[8px] text-[13px] font-medium transition-all duration-200 ${
-              settings.mode === 'clean'
-                ? 'bg-white text-[#1D1D1F] shadow-sm'
-                : 'text-[#86868B] hover:text-[#1D1D1F]'
-            }`}
-          >
-            Clean
-          </button>
-        </div>
-        <p className="text-[11px] text-[#86868B] mt-2">
-          {settings.mode === 'clean' ? 'Stats and metadata hidden' : 'Full post with all details'}
-        </p>
-      </section>
-
-      {/* Divider */}
-      <div className="h-px bg-black/[0.06]" />
-
+    <div className="space-y-5">
       {/* Background */}
       <section>
-        <label className="text-[13px] font-medium text-[#1D1D1F] mb-3 block">
+        <label className="font-mono text-[10px] text-[var(--text-muted)] uppercase tracking-wider mb-3 block">
           Background
         </label>
         <GradientPicker
@@ -110,11 +57,11 @@ export default function Controls({ settings, onChange }: ControlsProps): JSX.Ele
       </section>
 
       {/* Divider */}
-      <div className="h-px bg-black/[0.06]" />
+      <div className="h-px bg-[var(--border)]" />
 
-      {/* Spacing Controls */}
-      <section className="space-y-5">
-        <label className="text-[13px] font-medium text-[#1D1D1F] block">
+      {/* Dimensions */}
+      <section className="space-y-4">
+        <label className="font-mono text-[10px] text-[var(--text-muted)] uppercase tracking-wider block">
           Dimensions
         </label>
 
@@ -127,7 +74,7 @@ export default function Controls({ settings, onChange }: ControlsProps): JSX.Ele
         />
 
         <SliderControl
-          label="Corner Radius"
+          label="Radius"
           value={settings.borderRadius}
           min={0}
           max={32}

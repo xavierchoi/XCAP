@@ -33,10 +33,13 @@ export function setupMenuInjection(
 
     try {
       // MutationObserver로 메뉴 감지 후 React 렌더링 완료 대기
-      await waitForMenu();
+      const menu = await waitForMenu(moreButton);
+      if (!menu) {
+        return;
+      }
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          injectMenuOption();
+          injectMenuOption(menu);
         });
       });
     } catch (error) {
@@ -49,19 +52,66 @@ export function setupMenuInjection(
  * 메뉴가 DOM에 나타날 때까지 대기
  * cleanup을 확실히 하여 observer 누적 방지
  */
-function waitForMenu(): Promise<void> {
+function waitForMenu(anchor: HTMLElement): Promise<HTMLElement | null> {
   return new Promise((resolve) => {
+    const findVisibleMenu = (): HTMLElement | null => {
+      const menus = Array.from(document.querySelectorAll('[role="menu"]'))
+        .filter((menu) => menu instanceof HTMLElement)
+        .map((menu) => menu as HTMLElement)
+        .filter((menu) => {
+          const style = getComputedStyle(menu);
+          const rect = menu.getBoundingClientRect();
+          return (
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            rect.width > 0 &&
+            rect.height > 0
+          );
+        });
+
+      if (menus.length === 0) {
+        return null;
+      }
+
+      const anchorRect = anchor.getBoundingClientRect();
+      const anchorCenterX = anchorRect.left + anchorRect.width / 2;
+      const anchorCenterY = anchorRect.top + anchorRect.height / 2;
+
+      let closestMenu = menus[0];
+      let closestDistance = Number.POSITIVE_INFINITY;
+
+      for (const menu of menus) {
+        const rect = menu.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2;
+        const centerY = rect.top + rect.height / 2;
+        const distance =
+          (centerX - anchorCenterX) * (centerX - anchorCenterX) +
+          (centerY - anchorCenterY) * (centerY - anchorCenterY);
+
+        if (distance < closestDistance) {
+          closestDistance = distance;
+          closestMenu = menu;
+        }
+      }
+
+      return closestMenu;
+    };
+
     // 이미 메뉴가 있으면 바로 resolve
-    const existingMenu = document.querySelector('[role="menu"]');
+    const existingMenu = findVisibleMenu();
     if (existingMenu) {
-      resolve();
+      resolve(existingMenu);
       return;
     }
 
     let menuObserver: MutationObserver | null = null;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let pollId: ReturnType<typeof setInterval> | null = null;
+    let resolved = false;
 
-    const cleanup = () => {
+    const finalize = (menu: HTMLElement | null) => {
+      if (resolved) return;
+      resolved = true;
       if (menuObserver) {
         menuObserver.disconnect();
         menuObserver = null;
@@ -70,28 +120,32 @@ function waitForMenu(): Promise<void> {
         clearTimeout(timeoutId);
         timeoutId = null;
       }
+      if (pollId) {
+        clearInterval(pollId);
+        pollId = null;
+      }
+      resolve(menu);
     };
 
-    menuObserver = new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        for (const node of mutation.addedNodes) {
-          if (node instanceof HTMLElement) {
-            if (node.matches?.('[role="menu"]') || node.querySelector?.('[role="menu"]')) {
-              cleanup();
-              resolve();
-              return;
-            }
-          }
-        }
+    menuObserver = new MutationObserver(() => {
+      const menu = findVisibleMenu();
+      if (menu) {
+        finalize(menu);
       }
     });
 
     menuObserver.observe(document.body, { childList: true, subtree: true });
 
+    pollId = setInterval(() => {
+      const menu = findVisibleMenu();
+      if (menu) {
+        finalize(menu);
+      }
+    }, 50);
+
     // 안전장치: 500ms 후에도 메뉴가 없으면 timeout
     timeoutId = setTimeout(() => {
-      cleanup();
-      resolve();
+      finalize(null);
     }, 500);
   });
 }
@@ -99,12 +153,11 @@ function waitForMenu(): Promise<void> {
 /**
  * 메뉴에 Xcap 캡쳐 옵션 추가
  */
-function injectMenuOption(): void {
-  const menu = document.querySelector('[role="menu"]');
-  if (!menu) return;
+function injectMenuOption(menu: HTMLElement): void {
+  if (!menu.isConnected) return;
 
   // 기존 Xcap 아이템 제거 후 새로 추가 (레이스 컨디션 방지)
-  document.querySelectorAll('[data-xcap="capture"]').forEach(el => el.remove());
+  menu.querySelectorAll('[data-xcap="capture"]').forEach(el => el.remove());
 
   const menuItem = createMenuItemElement();
   menu.appendChild(menuItem);

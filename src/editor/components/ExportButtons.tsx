@@ -9,7 +9,6 @@ interface ExportButtonsProps {
 
 type ExportState = 'idle' | 'processing' | 'success' | 'error';
 
-// 그라디언트 배경을 캔버스에 그리기
 function drawGradientBackground(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -85,33 +84,42 @@ export default function ExportButtons({ settings, tweetData }: ExportButtonsProp
   const [downloadState, setDownloadState] = useState<ExportState>('idle');
 
   const captureImage = async (): Promise<HTMLCanvasElement | null> => {
-    const imageData =
-      settings.mode === 'clean' && tweetData.cleanImageData
-        ? tweetData.cleanImageData
-        : tweetData.imageData;
-
+    const imageData = tweetData.imageData;
     if (!imageData) return null;
 
     const response = await fetch(imageData);
     const blob = await response.blob();
     const img = await createImageBitmap(blob);
 
-    const outputScale = 4;
-    const padding = settings.padding * outputScale;
-    const borderRadius = settings.borderRadius * outputScale;
-    const innerRadius = Math.max(0, borderRadius - 4 * outputScale);
+    const MAX_CANVAS_DIMENSION = 16384;
+    const BASE_OUTPUT_SCALE = 4;
 
-    const maxWidth = 550 * outputScale;
-    const scale = Math.min(1, maxWidth / img.width);
-    const imgWidth = img.width * scale;
-    const imgHeight = img.height * scale;
+    const computeLayout = (scale: number) => {
+      const padding = settings.padding * scale;
+      const borderRadius = settings.borderRadius * scale;
+      const innerRadius = Math.max(0, borderRadius - 4 * scale);
+      const maxWidth = 500 * scale;
+      const imageScale = Math.min(1, maxWidth / img.width);
+      const imgWidth = img.width * imageScale;
+      const imgHeight = img.height * imageScale;
+      const canvasWidth = imgWidth + padding * 2;
+      const canvasHeight = imgHeight + padding * 2;
 
-    const canvasWidth = imgWidth + padding * 2;
-    const canvasHeight = imgHeight + padding * 2;
+      return { padding, borderRadius, innerRadius, imgWidth, imgHeight, canvasWidth, canvasHeight };
+    };
+
+    let outputScale = BASE_OUTPUT_SCALE;
+    let layout = computeLayout(outputScale);
+
+    const maxDimension = Math.max(layout.canvasWidth, layout.canvasHeight);
+    if (maxDimension > MAX_CANVAS_DIMENSION) {
+      outputScale = outputScale * (MAX_CANVAS_DIMENSION / maxDimension);
+      layout = computeLayout(outputScale);
+    }
 
     const canvas = document.createElement('canvas');
-    canvas.width = canvasWidth;
-    canvas.height = canvasHeight;
+    canvas.width = Math.round(layout.canvasWidth);
+    canvas.height = Math.round(layout.canvasHeight);
 
     const ctx = canvas.getContext('2d');
     if (!ctx) {
@@ -119,24 +127,23 @@ export default function ExportButtons({ settings, tweetData }: ExportButtonsProp
       return null;
     }
 
-    roundRect(ctx, 0, 0, canvasWidth, canvasHeight, borderRadius);
+    roundRect(ctx, 0, 0, canvas.width, canvas.height, layout.borderRadius);
     ctx.clip();
 
-    drawGradientBackground(ctx, canvasWidth, canvasHeight, settings);
+    drawGradientBackground(ctx, canvas.width, canvas.height, settings);
 
     ctx.save();
-    roundRect(ctx, padding, padding, imgWidth, imgHeight, innerRadius);
+    roundRect(ctx, layout.padding, layout.padding, layout.imgWidth, layout.imgHeight, layout.innerRadius);
     ctx.clip();
 
     ctx.shadowColor = 'rgba(0, 0, 0, 0.15)';
     ctx.shadowBlur = 20 * outputScale;
     ctx.shadowOffsetY = 8 * outputScale;
 
-    ctx.drawImage(img, padding, padding, imgWidth, imgHeight);
+    ctx.drawImage(img, layout.padding, layout.padding, layout.imgWidth, layout.imgHeight);
     ctx.restore();
 
     img.close();
-
     return canvas;
   };
 
@@ -156,22 +163,17 @@ export default function ExportButtons({ settings, tweetData }: ExportButtonsProp
         }
 
         try {
-          await navigator.clipboard.write([
-            new ClipboardItem({
-              'image/png': blob,
-            }),
-          ]);
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
           setCopyState('success');
-          setTimeout(() => setCopyState('idle'), 2000);
-        } catch (err) {
-          console.error('Failed to copy:', err);
+          setTimeout(() => setCopyState('idle'), 1500);
+        } catch {
           setCopyState('error');
-          setTimeout(() => setCopyState('idle'), 2000);
+          setTimeout(() => setCopyState('idle'), 1500);
         }
       }, 'image/png');
     } catch {
       setCopyState('error');
-      setTimeout(() => setCopyState('idle'), 2000);
+      setTimeout(() => setCopyState('idle'), 1500);
     }
   };
 
@@ -185,7 +187,7 @@ export default function ExportButtons({ settings, tweetData }: ExportButtonsProp
       }
 
       const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed to create blob'))), 'image/png');
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Failed'))), 'image/png');
       });
 
       const url = URL.createObjectURL(blob);
@@ -195,103 +197,100 @@ export default function ExportButtons({ settings, tweetData }: ExportButtonsProp
       link.click();
 
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-
       setDownloadState('success');
-      setTimeout(() => setDownloadState('idle'), 2000);
+      setTimeout(() => setDownloadState('idle'), 1500);
     } catch {
       setDownloadState('error');
-      setTimeout(() => setDownloadState('idle'), 2000);
+      setTimeout(() => setDownloadState('idle'), 1500);
     }
   };
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Primary: Copy to Clipboard */}
+    <div className="flex flex-col gap-2">
+      {/* Copy */}
       <button
         onClick={handleCopyToClipboard}
         disabled={copyState === 'processing'}
         className={`
-          w-full py-3 px-5 rounded-xl font-medium text-[14px]
-          flex items-center justify-center gap-2.5
-          transition-all duration-200
-          disabled:opacity-60 disabled:cursor-not-allowed
+          w-full py-2.5 px-4 rounded-lg text-[13px] font-medium
+          flex items-center justify-center gap-2
+          transition-all duration-150
+          disabled:opacity-50 disabled:cursor-not-allowed
           ${copyState === 'success'
-            ? 'bg-[#34C759] text-white'
+            ? 'bg-emerald-500/20 text-emerald-400'
             : copyState === 'error'
-            ? 'bg-[#FF3B30] text-white'
-            : 'bg-[#1D9BF0] text-white hover:bg-[#1A8CD8] active:scale-[0.98]'
+            ? 'bg-red-500/20 text-red-400'
+            : 'bg-[var(--accent)] text-white hover:opacity-90 active:scale-[0.98]'
           }
         `}
       >
         {copyState === 'processing' ? (
           <>
-            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            <span>Processing...</span>
+            <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            <span>Copying...</span>
           </>
         ) : copyState === 'success' ? (
           <>
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
-            <span>Copied!</span>
+            <span>Copied</span>
           </>
         ) : copyState === 'error' ? (
-          <>
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-            <span>Failed</span>
-          </>
+          <span>Failed</span>
         ) : (
           <>
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9.75a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
             </svg>
-            <span>Copy to Clipboard</span>
+            <span>Copy</span>
           </>
         )}
       </button>
 
-      {/* Secondary: Download */}
+      {/* Download */}
       <button
         onClick={handleDownload}
         disabled={downloadState === 'processing'}
         className={`
-          w-full py-3 px-5 rounded-xl font-medium text-[14px]
-          flex items-center justify-center gap-2.5
-          transition-all duration-200
-          disabled:opacity-60 disabled:cursor-not-allowed
+          w-full py-2.5 px-4 rounded-lg text-[13px] font-medium
+          flex items-center justify-center gap-2
+          transition-all duration-150
+          disabled:opacity-50 disabled:cursor-not-allowed
           ${downloadState === 'success'
-            ? 'bg-[#34C759]/10 text-[#34C759] border border-[#34C759]/20'
-            : 'bg-[#F5F5F7] text-[#1D1D1F] hover:bg-[#E5E5EA] active:scale-[0.98]'
+            ? 'bg-emerald-500/20 text-emerald-400'
+            : 'bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-interactive)] active:scale-[0.98]'
           }
         `}
       >
         {downloadState === 'processing' ? (
           <>
-            <div className="w-4 h-4 border-2 border-[#86868B] border-t-[#1D1D1F] rounded-full animate-spin" />
-            <span>Downloading...</span>
+            <div className="w-3.5 h-3.5 border-2 border-current/30 border-t-current rounded-full animate-spin" />
+            <span>Saving...</span>
           </>
         ) : downloadState === 'success' ? (
           <>
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
             </svg>
-            <span>Downloaded!</span>
+            <span>Saved</span>
           </>
         ) : (
           <>
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
             </svg>
-            <span>Download PNG</span>
+            <span>Download</span>
           </>
         )}
       </button>
 
-      {/* Keyboard shortcut hint */}
-      <p className="text-center text-[11px] text-[#AEAEB2] mt-1">
-        Press <kbd className="px-1.5 py-0.5 bg-[#F5F5F7] rounded text-[#86868B] font-medium">⌘</kbd> + <kbd className="px-1.5 py-0.5 bg-[#F5F5F7] rounded text-[#86868B] font-medium">C</kbd> to copy
+      {/* Shortcut */}
+      <p className="text-center font-mono text-[10px] text-[var(--text-muted)] mt-1">
+        <kbd className="px-1 py-0.5 bg-[var(--bg-elevated)] rounded text-[9px]">⌘</kbd>
+        <span className="mx-0.5">+</span>
+        <kbd className="px-1 py-0.5 bg-[var(--bg-elevated)] rounded text-[9px]">C</kbd>
+        <span className="ml-1">to copy</span>
       </p>
     </div>
   );

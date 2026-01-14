@@ -1,3 +1,7 @@
+import type { TweetData } from '../shared/types';
+
+type CaptureMode = 'original' | 'clean';
+
 interface CaptureRequest {
   type: 'CAPTURE_TWEET';
   rect: {
@@ -10,18 +14,53 @@ interface CaptureRequest {
   hasMedia: boolean;
   devicePixelRatio: number;
   outputScale: number;
+  mode?: CaptureMode;
+  openEditor?: boolean;
 }
 
-async function captureAndCrop(
-  tabId: number,
+const MAX_CANVAS_DIMENSION = 16384;
+
+function getSafeOutputScale(
   rect: CaptureRequest['rect'],
   devicePixelRatio: number,
   outputScale: number
+): number {
+  const outWidth = rect.width * devicePixelRatio * outputScale;
+  const outHeight = rect.height * devicePixelRatio * outputScale;
+  const maxDimension = Math.max(outWidth, outHeight);
+
+  if (maxDimension <= MAX_CANVAS_DIMENSION) {
+    return outputScale;
+  }
+
+  return outputScale * (MAX_CANVAS_DIMENSION / maxDimension);
+}
+
+function getOutputDimensions(
+  rect: CaptureRequest['rect'],
+  devicePixelRatio: number,
+  outputScale: number
+): { width: number; height: number } {
+  const safeScale = getSafeOutputScale(rect, devicePixelRatio, outputScale);
+  const width = Math.max(1, Math.round(rect.width * devicePixelRatio * safeScale));
+  const height = Math.max(1, Math.round(rect.height * devicePixelRatio * safeScale));
+
+  return { width, height };
+}
+
+async function captureAndCrop(
+  windowId: number | undefined,
+  rect: CaptureRequest['rect'],
+  devicePixelRatio: number,
+  outputDimensions: { width: number; height: number }
 ): Promise<string> {
   // Capture visible tab at native resolution
-  const dataUrl = await chrome.tabs.captureVisibleTab(undefined, {
-    format: 'png',
-  });
+  const dataUrl = await chrome.tabs.captureVisibleTab(
+    windowId ?? chrome.windows.WINDOW_ID_CURRENT,
+    {
+      format: 'png',
+    }
+  );
 
   // Create canvas to crop
   const img = await dataUrlToImageBitmap(dataUrl);
@@ -32,9 +71,8 @@ async function captureAndCrop(
   const srcWidth = rect.width * devicePixelRatio;
   const srcHeight = rect.height * devicePixelRatio;
 
-  // Output dimensions (upscaled by outputScale)
-  const outWidth = rect.width * devicePixelRatio * outputScale;
-  const outHeight = rect.height * devicePixelRatio * outputScale;
+  const outWidth = outputDimensions.width;
+  const outHeight = outputDimensions.height;
 
   const canvas = new OffscreenCanvas(outWidth, outHeight);
   const ctx = canvas.getContext('2d');
@@ -91,33 +129,52 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'CAPTURE_TWEET') {
     const request = message as CaptureRequest;
-    const tabId = sender.tab?.id;
-
-    if (!tabId) {
-      sendResponse({ success: false, error: 'No tab ID' });
-      return true;
-    }
+    const windowId = sender.tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT;
 
     const outputScale = request.outputScale || 1;
+    const mode: CaptureMode = request.mode ?? 'original';
+    const openEditor = request.openEditor ?? true;
+    const outputDimensions = getOutputDimensions(
+      request.rect,
+      request.devicePixelRatio,
+      outputScale
+    );
 
-    captureAndCrop(tabId, request.rect, request.devicePixelRatio, outputScale)
+    captureAndCrop(
+      windowId,
+      request.rect,
+      request.devicePixelRatio,
+      outputDimensions
+    )
       .then(async (imageData) => {
+        const existing = (await chrome.storage.local.get('xcap_tweet_data'))
+          .xcap_tweet_data as Partial<TweetData> | undefined;
+        const nextData: Partial<TweetData> = {
+          ...(existing ?? {}),
+          theme: request.theme,
+          hasMedia: request.hasMedia,
+        };
+
+        if (mode === 'original') {
+          nextData.imageData = imageData;
+          nextData.timestamp = Date.now();
+          nextData.width = outputDimensions.width;
+          nextData.height = outputDimensions.height;
+        } else {
+          nextData.cleanImageData = imageData;
+        }
+
         // Save to storage
         await chrome.storage.local.set({
-          xcap_tweet_data: {
-            imageData,
-            theme: request.theme,
-            hasMedia: request.hasMedia,
-            timestamp: Date.now(),
-            width: request.rect.width * request.devicePixelRatio * outputScale,
-            height: request.rect.height * request.devicePixelRatio * outputScale,
-          },
+          xcap_tweet_data: nextData,
         });
 
         // Open editor
-        await chrome.tabs.create({
-          url: chrome.runtime.getURL('editor.html'),
-        });
+        if (openEditor) {
+          await chrome.tabs.create({
+            url: chrome.runtime.getURL('editor.html'),
+          });
+        }
 
         sendResponse({ success: true });
       })
@@ -134,9 +191,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       url: chrome.runtime.getURL('editor.html'),
     });
     sendResponse({ success: true });
+    return false;
   }
 
-  return true;
+  return false;
 });
 
 export {};

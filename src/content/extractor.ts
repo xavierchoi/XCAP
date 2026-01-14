@@ -1,24 +1,52 @@
 import type { TweetData } from '../shared/types';
 
+type CaptureMode = 'original' | 'clean';
+
+interface HiddenLayerState {
+  element: HTMLElement;
+  visibility: string;
+}
+
+interface HiddenStyleState {
+  element: HTMLElement;
+  display: string;
+  visibility: string;
+}
+
 const OUTPUT_SCALE = 4;
+const CLEAN_TARGET_SELECTORS = [
+  '[data-testid="reply"]',
+  '[data-testid="retweet"]',
+  '[data-testid="unretweet"]',
+  '[data-testid="like"]',
+  '[data-testid="unlike"]',
+  '[data-testid="bookmark"]',
+  '[data-testid="unbookmark"]',
+  '[data-testid="share"]',
+  '[data-testid="viewCount"]',
+].join(',');
+
+const waitForNextFrame = () =>
+  new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /**
  * X.com의 오버레이 레이어(드롭다운, 모달) 숨기기
  * #layers의 첫 번째 자식을 제외한 나머지를 숨김
  */
-function hideOverlayLayers(): HTMLElement[] {
+function hideOverlayLayers(): HiddenLayerState[] {
   const layers = document.querySelector('#layers');
   if (!layers) return [];
 
   const children = Array.from(layers.children) as HTMLElement[];
-  const hiddenLayers: HTMLElement[] = [];
+  const hiddenLayers: HiddenLayerState[] = [];
 
   // 첫 번째 자식(기본 레이어)을 제외한 나머지 숨기기
   for (let i = 1; i < children.length; i++) {
     const layer = children[i];
     if (layer.style.visibility !== 'hidden') {
+      const previousVisibility = layer.style.visibility;
       layer.style.visibility = 'hidden';
-      hiddenLayers.push(layer);
+      hiddenLayers.push({ element: layer, visibility: previousVisibility });
     }
   }
 
@@ -28,9 +56,9 @@ function hideOverlayLayers(): HTMLElement[] {
 /**
  * 숨긴 레이어 복원
  */
-function restoreOverlayLayers(layers: HTMLElement[]): void {
-  for (const layer of layers) {
-    layer.style.visibility = '';
+function restoreOverlayLayers(layers: HiddenLayerState[]): void {
+  for (const { element, visibility } of layers) {
+    element.style.visibility = visibility;
   }
 }
 
@@ -49,11 +77,62 @@ function hasMediaContent(element: HTMLElement): boolean {
   return element.querySelector(MEDIA_SELECTOR) !== null;
 }
 
+function collectCleanTargets(tweetElement: HTMLElement): HTMLElement[] {
+  const targets = new Set<HTMLElement>();
+
+  tweetElement.querySelectorAll(CLEAN_TARGET_SELECTORS).forEach((element) => {
+    const group = element.closest('[role="group"]');
+    if (group instanceof HTMLElement) {
+      targets.add(group);
+    } else if (element instanceof HTMLElement) {
+      targets.add(element);
+    }
+  });
+
+  tweetElement.querySelectorAll('time').forEach((element) => {
+    const timeElement = element as HTMLElement;
+    const link = timeElement.closest('a');
+    if (link instanceof HTMLElement && link.childElementCount === 1) {
+      targets.add(link);
+    } else {
+      targets.add(timeElement);
+    }
+  });
+
+  return Array.from(targets);
+}
+
+function hideElements(elements: HTMLElement[]): HiddenStyleState[] {
+  const states: HiddenStyleState[] = [];
+
+  for (const element of elements) {
+    states.push({
+      element,
+      display: element.style.display,
+      visibility: element.style.visibility,
+    });
+
+    element.style.display = 'none';
+    element.style.visibility = 'hidden';
+  }
+
+  return states;
+}
+
+function restoreElements(states: HiddenStyleState[]): void {
+  for (const { element, display, visibility } of states) {
+    element.style.display = display;
+    element.style.visibility = visibility;
+  }
+}
+
 function sendCaptureRequest(
   rect: DOMRect,
   theme: 'dark' | 'light',
   hasMedia: boolean,
-  devicePixelRatio: number
+  devicePixelRatio: number,
+  mode: CaptureMode,
+  openEditor: boolean
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     chrome.runtime.sendMessage(
@@ -64,6 +143,8 @@ function sendCaptureRequest(
         hasMedia,
         devicePixelRatio,
         outputScale: OUTPUT_SCALE,
+        mode,
+        openEditor,
       },
       (response) => {
         if (chrome.runtime.lastError) {
@@ -80,20 +161,53 @@ function sendCaptureRequest(
   });
 }
 
+function openEditor(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ type: 'OPEN_EDITOR' }, (response) => {
+      if (chrome.runtime.lastError) {
+        reject(new Error(chrome.runtime.lastError.message));
+        return;
+      }
+      if (response?.success) {
+        resolve();
+      } else {
+        reject(new Error(response?.error || 'Failed to open editor'));
+      }
+    });
+  });
+}
+
 export async function extractTweetData(tweetElement: HTMLElement): Promise<TweetData> {
   const theme = detectTheme();
-  const rect = tweetElement.getBoundingClientRect();
   const hasMedia = hasMediaContent(tweetElement);
   const devicePixelRatio = window.devicePixelRatio || 1;
 
   // 캡쳐 전: 드롭다운/모달 레이어 숨기기
   const hiddenLayers = hideOverlayLayers();
+  let rect = tweetElement.getBoundingClientRect();
 
   try {
     // 레이어 숨김이 렌더링될 때까지 대기
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await waitForNextFrame();
 
-    await sendCaptureRequest(rect, theme, hasMedia, devicePixelRatio);
+    rect = tweetElement.getBoundingClientRect();
+    await sendCaptureRequest(rect, theme, hasMedia, devicePixelRatio, 'original', false);
+
+    const cleanTargets = collectCleanTargets(tweetElement);
+    const hiddenCleanElements = hideElements(cleanTargets);
+
+    try {
+      await waitForNextFrame();
+      await waitForNextFrame();
+
+      const cleanRect = tweetElement.getBoundingClientRect();
+      await sendCaptureRequest(cleanRect, theme, hasMedia, devicePixelRatio, 'clean', true);
+    } catch (error) {
+      console.error('[Xcap] Clean capture failed:', error);
+      await openEditor();
+    } finally {
+      restoreElements(hiddenCleanElements);
+    }
   } finally {
     // 캡쳐 후: 레이어 복원
     restoreOverlayLayers(hiddenLayers);
