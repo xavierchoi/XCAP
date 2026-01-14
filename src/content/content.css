@@ -1,0 +1,49 @@
+.xcap-capture-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(29, 155, 240, 0.9);
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.2s, transform 0.2s, background 0.2s;
+  z-index: 10;
+}
+
+.xcap-capture-btn:hover {
+  background: rgba(29, 155, 240, 1);
+  transform: scale(1.1);
+}
+
+.xcap-capture-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: white;
+}
+
+article[data-testid="tweet"]:hover .xcap-capture-btn {
+  opacity: 1;
+}
+
+.xcap-capture-btn.xcap-loading {
+  pointer-events: none;
+}
+
+.xcap-capture-btn.xcap-loading svg {
+  animation: xcap-spin 1s linear infinite;
+}
+
+@keyframes xcap-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
