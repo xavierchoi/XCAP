@@ -7,14 +7,20 @@ export function useSettings(initialLoading: boolean) {
   const [settings, setSettings] = useState<EditorSettings>(DEFAULT_SETTINGS);
 
   useEffect(() => {
-    getSettings().then((saved) => {
-      if (saved) setSettings(saved);
-    });
+    getSettings()
+      .then((saved) => {
+        if (saved) setSettings(saved);
+      })
+      .catch((err) => {
+        console.error('[Xcap] Failed to load settings:', err);
+      });
   }, []);
 
   useEffect(() => {
     if (!initialLoading) {
-      saveSettings(settings);
+      saveSettings(settings).catch((err) => {
+        console.error('[Xcap] Failed to save settings:', err);
+      });
     }
   }, [settings, initialLoading]);
 
