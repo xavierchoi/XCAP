@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { BackgroundSettings } from '../../shared/types';
 import { GRADIENT_PRESETS, getGradientCSS } from '../../shared/gradients';
 
@@ -14,6 +14,16 @@ export default function GradientPicker({
   const [customColor, setCustomColor] = useState(background.solid || '#3b82f6');
   const [customStart, setCustomStart] = useState(background.gradient?.start || '#667eea');
   const [customEnd, setCustomEnd] = useState(background.gradient?.end || '#764ba2');
+
+  // Sync when props change externally
+  useEffect(() => {
+    setCustomColor(background.solid || '#3b82f6');
+  }, [background.solid]);
+
+  useEffect(() => {
+    setCustomStart(background.gradient?.start || '#667eea');
+    setCustomEnd(background.gradient?.end || '#764ba2');
+  }, [background.gradient?.start, background.gradient?.end]);
 
   function handlePresetClick(presetId: string): void {
     onChange({
