@@ -1,46 +1,11 @@
-import { useState, useEffect } from 'react';
-import type { TweetData, EditorSettings } from '../shared/types';
-import { DEFAULT_SETTINGS } from '../shared/types';
-import { getTweetData, getSettings, saveSettings } from '../shared/storage';
+import { useTweetData, useSettings } from './hooks';
 import Preview from './components/Preview';
 import Controls from './components/Controls';
 import ExportButtons from './components/ExportButtons';
 
 export default function App(): JSX.Element {
-  const [tweetData, setTweetData] = useState<TweetData | null>(null);
-  const [settings, setSettings] = useState<EditorSettings>(DEFAULT_SETTINGS);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    async function loadData() {
-      const [tweet, savedSettings] = await Promise.all([
-        getTweetData(),
-        getSettings(),
-      ]);
-
-      if (tweet) {
-        setTweetData(tweet);
-      }
-
-      if (savedSettings) {
-        setSettings(savedSettings);
-      }
-
-      setLoading(false);
-    }
-
-    loadData();
-  }, []);
-
-  useEffect(() => {
-    if (!loading) {
-      saveSettings(settings);
-    }
-  }, [settings, loading]);
-
-  function handleSettingsChange(newSettings: Partial<EditorSettings>): void {
-    setSettings((prev) => ({ ...prev, ...newSettings }));
-  }
+  const { tweetData, loading } = useTweetData();
+  const { settings, updateSettings } = useSettings(loading);
 
   if (loading) {
     return (
@@ -105,7 +70,7 @@ export default function App(): JSX.Element {
 
           {/* Controls */}
           <div className="mb-5">
-            <Controls settings={settings} onChange={handleSettingsChange} />
+            <Controls settings={settings} onChange={updateSettings} />
           </div>
 
           {/* Export Actions */}
