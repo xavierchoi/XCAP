@@ -1,3 +1,5 @@
+import { MENU_POLL_INTERVAL_MS, MENU_WAIT_TIMEOUT_MS } from './constants';
+
 // Xcap 아이콘 (PNG base64)
 const XCAP_ICON_BASE64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAAXNSR0IArs4c6QAAAERlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAA6ABAAMAAAABAAEAAKACAAQAAAABAAAAGKADAAQAAAABAAAAGAAAAADiNXWtAAAEqUlEQVRIDe1Uf1DTZRj/fMfYYGMbG4zBYMAEZfzsBmweMM9C4Q47FMvMfmE/TLTgOq+zIrskjTJOyS4vE/+xs7iDu0KUwKIDujpyKAKiqRgMHL9hsDm2wdh4++6P7QAp6u96/3me932f5/N5P8/7vC/wnxpEDD9yCDJSBPY/Fc5cLfCGAMLEMs1mrN2UN+0jWe+UxgX6z/T2EH7hk1SpTb9aPvVXAeWAb/qrooM+qh0v17CzIjqmffC7yQlqgaBydywUbZ+1T6n21gUyraK54a4GUdprDSthrUhg/gji6YDUr0cj92W/VAf0m61Qb98IOY+NJN8F5McHEdLXSg3OEChUmZi3GsbvtZyMUW4/aVxO8hBBfQ74osfi6m5EFm4ovWQFxeMgv+hp0mcDlRLMRUBfNx5Y7GSOI6Cu3NGTg8kcSi7izZvHh1Rr1ud2rUrwfq6kvD38mQNN97wgjAzDrqIXcOHLavQZF5CQkYihOzqsiY2C1WgDUyhAtthCjilGKGKxdaBHW8B6/uzVxSRLFGjzsa54MPl603g0F3585JYexq2bA/A2GaAJo2469D36iUmj+AHxM1hMVg4/TZORrZRTWT4G6EKSKFXPhW75/mdTqVuwu0mWdNEVjvypHmsgF5ZJIEaJEQuwPTMeeX7GDzRVOz7F4XYzXgQL/XCgBdR5ftbH343mvfl9qBLFj9th6tcxaXCHG9xlGe4JKQFDH7hFM2IXAEwmOCGhUEf4Y184Lmrk8qPUO+0mWu4CdQ6zVAsctD8fptI0F6exYLXbUdOmgzgmKcx0tyXFjbmEAOocb0bkRglh+gJsf6SqE7BFzoXv9FQFDeZcnOT2h2QavrfdhPeyZNi5+RH4xyTwFh6MHgIhntJ7FIDuYm6QzOHFZgE+XKyNDoaCA4w5yIrgLpLEm2dGJWwzRvylONE5gfoJFpw6rWJvRYGn9B4C6vOGuShJwIAoPBowGzB8fwTEi4JQwMt0n3i5lWqrA7+97YWSs00weXnDVyiGMCHVKi2o8BzKQ+BKTgr1a0xLjqNvhgVtbT2q9GZYBMI982MDGYvBSfXbgtH+rsxfs4++2ytNh+GnZkjnzFCKvGG2+7aV0HfljvdIcS0ksqYv5ihlRy6HRUimujrxSVkNWvO3Cd+IDW0YtlovgjhvT1rmQ76aYWyq65lS/PibFDzJLLAuCcSHgz7thX6/H04fcYO7rOcy3Iu64fsHTrToyk8dP0P3ySy8E9QI12yAWh2HNUE89NL/UcegEYN/6BEbzEHnuUqEpypxqTgHU7VlBRt2lVS4sVx2iQLXQuSlD089qirSXN+d/0TrN5WYb61H77Vm9AqDQImkYASI6S5mwj4+hmtWE/xj43Hs9a3053Wv0cQwnXdhLB4PKXBtTtS+xWsJ3Hq6We94rrapE0Pt14BZ+tU56AfKoM/EFQESGdQp6/DKtmRs4purx39u2J++p2RqMbjLX5HAHdTUWLnzl0lWoVY/p56YBdtpmYGNYiEqlI9UasC2U2a7KiKGL4LzyqvcOcvt3xK4ggngdfVyuUI3w0zizhlDjRPTJN7Zfz/ubk03uwJ3lgP+P//XFfgT+US9bYpFo84AAAAASUVORK5CYII=';
 
@@ -141,12 +143,12 @@ function waitForMenu(anchor: HTMLElement): Promise<HTMLElement | null> {
       if (menu) {
         finalize(menu);
       }
-    }, 50);
+    }, MENU_POLL_INTERVAL_MS);
 
-    // 안전장치: 500ms 후에도 메뉴가 없으면 timeout
+    // 안전장치: timeout 후에도 메뉴가 없으면 null 반환
     timeoutId = setTimeout(() => {
       finalize(null);
-    }, 500);
+    }, MENU_WAIT_TIMEOUT_MS);
   });
 }
 
@@ -194,7 +196,7 @@ function waitForMenuClose(): Promise<void> {
     }
 
     let checkCount = 0;
-    const maxChecks = 10; // 50ms * 10 = 500ms
+    const maxChecks = Math.ceil(MENU_WAIT_TIMEOUT_MS / MENU_POLL_INTERVAL_MS);
 
     const checkInterval = setInterval(() => {
       checkCount++;
@@ -203,7 +205,7 @@ function waitForMenuClose(): Promise<void> {
         clearInterval(checkInterval);
         resolve();
       }
-    }, 50);
+    }, MENU_POLL_INTERVAL_MS);
   });
 }
 

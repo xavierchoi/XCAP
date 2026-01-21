@@ -1,5 +1,10 @@
 import { setupMenuInjection, getCurrentTweet } from './button';
 import { extractTweetData } from './extractor';
+import {
+  TWEET_PROCESS_DEBOUNCE_MS,
+  MAX_INIT_RETRIES,
+  INIT_RETRY_INTERVAL_MS,
+} from './constants';
 
 function isXPage(): boolean {
   const hostname = window.location.hostname;
@@ -113,11 +118,11 @@ function initializeObserver(): void {
 
       if (!hasRelevantChange) return;
 
-      // 500ms debounce (X.com React와의 충돌 방지)
+      // debounce (X.com React와의 충돌 방지)
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         processNewTweets();
-      }, 500);
+      }, TWEET_PROCESS_DEBOUNCE_MS);
     });
 
     observer.observe(document.body, {
@@ -133,7 +138,6 @@ function initializeObserver(): void {
 }
 
 let initRetryCount = 0;
-const MAX_INIT_RETRIES = 50;
 
 function init(): void {
   try {
@@ -143,11 +147,11 @@ function init(): void {
 
     console.log('[Xcap] Content script loaded');
 
-    // Wait for body to be available (최대 50회 재시도)
+    // Wait for body to be available
     if (!document.body) {
       if (initRetryCount < MAX_INIT_RETRIES) {
         initRetryCount++;
-        setTimeout(init, 100);
+        setTimeout(init, INIT_RETRY_INTERVAL_MS);
       }
       return;
     }
