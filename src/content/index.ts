@@ -29,7 +29,8 @@ function findTweetElements(): HTMLElement[] {
       : (Array.from(document.querySelectorAll(FALLBACK_TWEET_SELECTOR)) as HTMLElement[]);
 
     return candidates.filter(hasMenuButton);
-  } catch {
+  } catch (error) {
+    console.error('[Xcap] Failed to find tweet elements:', error);
     return [];
   }
 }

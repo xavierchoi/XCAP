@@ -32,12 +32,14 @@ export default function ExportButtons({ settings, tweetData }: ExportButtonsProp
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
           setCopyState('success');
           setTimeout(() => setCopyState('idle'), 1500);
-        } catch {
+        } catch (error) {
+          console.error('[Xcap] Clipboard write failed:', error);
           setCopyState('error');
           setTimeout(() => setCopyState('idle'), 1500);
         }
       }, 'image/png');
-    } catch {
+    } catch (error) {
+      console.error('[Xcap] Copy to clipboard failed:', error);
       setCopyState('error');
       setTimeout(() => setCopyState('idle'), 1500);
     }
@@ -65,7 +67,8 @@ export default function ExportButtons({ settings, tweetData }: ExportButtonsProp
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setDownloadState('success');
       setTimeout(() => setDownloadState('idle'), 1500);
-    } catch {
+    } catch (error) {
+      console.error('[Xcap] Download failed:', error);
       setDownloadState('error');
       setTimeout(() => setDownloadState('idle'), 1500);
     }
