@@ -1,6 +1,6 @@
 import type { TweetData, EditorSettings } from './types';
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   TWEET_DATA: 'xcap_tweet_data',
   SETTINGS: 'xcap_settings',
 } as const;

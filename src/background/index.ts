@@ -1,4 +1,5 @@
 import type { TweetData } from '../shared/types';
+import { STORAGE_KEYS } from '../shared/storage';
 
 type CaptureMode = 'original' | 'clean';
 
@@ -147,8 +148,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       outputDimensions
     )
       .then(async (imageData) => {
-        const existing = (await chrome.storage.local.get('xcap_tweet_data'))
-          .xcap_tweet_data as Partial<TweetData> | undefined;
+        const existing = (await chrome.storage.local.get(STORAGE_KEYS.TWEET_DATA))
+          [STORAGE_KEYS.TWEET_DATA] as Partial<TweetData> | undefined;
         const nextData: Partial<TweetData> = {
           ...(existing ?? {}),
           theme: request.theme,
@@ -166,7 +167,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
         // Save to storage
         await chrome.storage.local.set({
-          xcap_tweet_data: nextData,
+          [STORAGE_KEYS.TWEET_DATA]: nextData,
         });
 
         // Open editor
