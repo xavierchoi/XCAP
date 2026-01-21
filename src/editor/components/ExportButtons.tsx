@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { EditorSettings, TweetData } from '../../shared/types';
-import { getPresetById } from '../../shared/gradients';
+import { captureImage } from '../../shared/exporter';
 
 interface ExportButtonsProps {
   settings: EditorSettings;
@@ -9,148 +9,14 @@ interface ExportButtonsProps {
 
 type ExportState = 'idle' | 'processing' | 'success' | 'error';
 
-function drawGradientBackground(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  settings: EditorSettings
-) {
-  const { background } = settings;
-
-  let color1 = '#FF6B6B';
-  let color2 = '#FFE66D';
-  let angle = 135;
-
-  if (background.type === 'solid' && background.solid) {
-    ctx.fillStyle = background.solid;
-    ctx.fillRect(0, 0, width, height);
-    return;
-  }
-
-  if (background.presetId) {
-    const preset = getPresetById(background.presetId);
-    if (preset) {
-      color1 = preset.colors[0];
-      color2 = preset.colors[1];
-      angle = preset.angle;
-    }
-  } else if (background.gradient) {
-    color1 = background.gradient.start;
-    color2 = background.gradient.end;
-    angle = background.gradient.angle;
-  }
-
-  const radians = (angle * Math.PI) / 180;
-  const centerX = width / 2;
-  const centerY = height / 2;
-  const length = Math.sqrt(width * width + height * height) / 2;
-
-  const x1 = centerX - Math.cos(radians) * length;
-  const y1 = centerY - Math.sin(radians) * length;
-  const x2 = centerX + Math.cos(radians) * length;
-  const y2 = centerY + Math.sin(radians) * length;
-
-  const gradient = ctx.createLinearGradient(x1, y1, x2, y2);
-  gradient.addColorStop(0, color1);
-  gradient.addColorStop(1, color2);
-
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, width, height);
-}
-
-function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + width - radius, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-  ctx.lineTo(x + width, y + height - radius);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-  ctx.lineTo(x + radius, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
-}
-
 export default function ExportButtons({ settings, tweetData }: ExportButtonsProps): JSX.Element {
   const [copyState, setCopyState] = useState<ExportState>('idle');
   const [downloadState, setDownloadState] = useState<ExportState>('idle');
 
-  const captureImage = async (): Promise<HTMLCanvasElement | null> => {
-    const imageData = tweetData.imageData;
-    if (!imageData) return null;
-
-    const response = await fetch(imageData);
-    const blob = await response.blob();
-    const img = await createImageBitmap(blob);
-
-    const MAX_CANVAS_DIMENSION = 16384;
-    const BASE_OUTPUT_SCALE = 4;
-
-    const computeLayout = (scale: number) => {
-      const padding = settings.padding * scale;
-      const borderRadius = settings.borderRadius * scale;
-      const innerRadius = Math.max(0, borderRadius - 4 * scale);
-      const maxWidth = 500 * scale;
-      const imageScale = Math.min(1, maxWidth / img.width);
-      const imgWidth = img.width * imageScale;
-      const imgHeight = img.height * imageScale;
-      const canvasWidth = imgWidth + padding * 2;
-      const canvasHeight = imgHeight + padding * 2;
-
-      return { padding, borderRadius, innerRadius, imgWidth, imgHeight, canvasWidth, canvasHeight };
-    };
-
-    let outputScale = BASE_OUTPUT_SCALE;
-    let layout = computeLayout(outputScale);
-
-    const maxDimension = Math.max(layout.canvasWidth, layout.canvasHeight);
-    if (maxDimension > MAX_CANVAS_DIMENSION) {
-      outputScale = outputScale * (MAX_CANVAS_DIMENSION / maxDimension);
-      layout = computeLayout(outputScale);
-    }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(layout.canvasWidth);
-    canvas.height = Math.round(layout.canvasHeight);
-
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      img.close();
-      return null;
-    }
-
-    roundRect(ctx, 0, 0, canvas.width, canvas.height, layout.borderRadius);
-    ctx.clip();
-
-    drawGradientBackground(ctx, canvas.width, canvas.height, settings);
-
-    ctx.save();
-    roundRect(ctx, layout.padding, layout.padding, layout.imgWidth, layout.imgHeight, layout.innerRadius);
-    ctx.clip();
-
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.15)';
-    ctx.shadowBlur = 20 * outputScale;
-    ctx.shadowOffsetY = 8 * outputScale;
-
-    ctx.drawImage(img, layout.padding, layout.padding, layout.imgWidth, layout.imgHeight);
-    ctx.restore();
-
-    img.close();
-    return canvas;
-  };
-
   const handleCopyToClipboard = async () => {
     setCopyState('processing');
     try {
-      const canvas = await captureImage();
+      const canvas = await captureImage(tweetData, settings);
       if (!canvas) {
         setCopyState('error');
         return;
@@ -180,7 +46,7 @@ export default function ExportButtons({ settings, tweetData }: ExportButtonsProp
   const handleDownload = async () => {
     setDownloadState('processing');
     try {
-      const canvas = await captureImage();
+      const canvas = await captureImage(tweetData, settings);
       if (!canvas) {
         setDownloadState('error');
         return;
