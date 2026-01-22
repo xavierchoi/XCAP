@@ -3,6 +3,9 @@ import { STORAGE_KEYS } from '../shared/storage';
 
 type CaptureMode = 'original' | 'clean';
 
+// Context menu ID
+const CONTEXT_MENU_ID = 'xcap-capture-tweet';
+
 interface CaptureRequest {
   type: 'CAPTURE_TWEET';
   rect: {
@@ -127,7 +130,107 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+console.log('[Xcap Background] Service Worker loaded');
+
+// Create context menu on extension install/update
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: CONTEXT_MENU_ID,
+    title: 'Capture with Xcap',
+    contexts: ['page'],
+    documentUrlPatterns: ['https://x.com/*', 'https://twitter.com/*'],
+  });
+  console.log('[Xcap Background] Context menu created');
+});
+
+// Handle context menu click
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId !== CONTEXT_MENU_ID || !tab?.id) return;
+
+  console.log('[Xcap Background] Context menu clicked');
+
+  try {
+    // Request tweet info from content script
+    const response = await chrome.tabs.sendMessage(tab.id, {
+      type: 'GET_TWEET_AT_POSITION',
+    });
+
+    if (!response?.success || !response.tweetData) {
+      console.error('[Xcap Background] No tweet found at position');
+      return;
+    }
+
+    const { rect, theme, hasMedia, devicePixelRatio, outputScale } = response.tweetData;
+    const windowId = tab.windowId ?? chrome.windows.WINDOW_ID_CURRENT;
+    const mode: CaptureMode = 'original';
+    const outputDimensions = getOutputDimensions(rect, devicePixelRatio, outputScale);
+
+    // Capture original
+    const imageData = await captureAndCrop(windowId, rect, devicePixelRatio, outputDimensions);
+
+    const existing = (await chrome.storage.local.get(STORAGE_KEYS.TWEET_DATA))[
+      STORAGE_KEYS.TWEET_DATA
+    ] as Partial<TweetData> | undefined;
+
+    const nextData: Partial<TweetData> = {
+      ...(existing ?? {}),
+      theme,
+      hasMedia,
+      imageData,
+      timestamp: Date.now(),
+      width: outputDimensions.width,
+      height: outputDimensions.height,
+    };
+
+    await chrome.storage.local.set({
+      [STORAGE_KEYS.TWEET_DATA]: nextData,
+    });
+
+    // Request clean capture from content script
+    const cleanResponse = await chrome.tabs.sendMessage(tab.id, {
+      type: 'PREPARE_CLEAN_CAPTURE',
+    });
+
+    if (cleanResponse?.success && cleanResponse.rect) {
+      const cleanOutputDimensions = getOutputDimensions(
+        cleanResponse.rect,
+        devicePixelRatio,
+        outputScale
+      );
+      const cleanImageData = await captureAndCrop(
+        windowId,
+        cleanResponse.rect,
+        devicePixelRatio,
+        cleanOutputDimensions
+      );
+
+      const updatedData = (await chrome.storage.local.get(STORAGE_KEYS.TWEET_DATA))[
+        STORAGE_KEYS.TWEET_DATA
+      ] as Partial<TweetData>;
+      updatedData.cleanImageData = cleanImageData;
+
+      await chrome.storage.local.set({
+        [STORAGE_KEYS.TWEET_DATA]: updatedData,
+      });
+
+      // Restore hidden elements
+      await chrome.tabs.sendMessage(tab.id, { type: 'RESTORE_CLEAN_CAPTURE' });
+    }
+
+    // Open editor
+    await chrome.tabs.create({
+      url: chrome.runtime.getURL('editor.html'),
+    });
+
+    console.log('[Xcap Background] Capture complete via context menu');
+  } catch (error) {
+    console.error('[Xcap Background] Context menu capture failed:', error);
+  }
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  console.log('[Xcap Background] Message received:', message.type);
+
   if (message.type === 'CAPTURE_TWEET') {
     const request = message as CaptureRequest;
     const windowId = sender.tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT;

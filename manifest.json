@@ -13,7 +13,8 @@
     "unlimitedStorage",
     "clipboardWrite",
     "activeTab",
-    "tabs"
+    "tabs",
+    "contextMenus"
   ],
   "host_permissions": [
     "https://x.com/*",

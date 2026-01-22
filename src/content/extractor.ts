@@ -13,6 +13,10 @@ interface HiddenStyleState {
   visibility: string;
 }
 
+// Store hidden elements for restoration
+let currentHiddenElements: HiddenStyleState[] = [];
+let currentHiddenLayers: HiddenLayerState[] = [];
+
 const OUTPUT_SCALE = 4;
 const CLEAN_TARGET_SELECTORS = [
   '[data-testid="reply"]',
@@ -221,4 +225,55 @@ export async function extractTweetData(tweetElement: HTMLElement): Promise<Tweet
     width: rect.width * devicePixelRatio * OUTPUT_SCALE,
     height: rect.height * devicePixelRatio * OUTPUT_SCALE,
   };
+}
+
+/**
+ * Get tweet capture data for context menu capture
+ * Returns the data needed by background script to capture the tweet
+ */
+export async function getTweetCaptureData(tweetElement: HTMLElement): Promise<{
+  rect: { x: number; y: number; width: number; height: number };
+  theme: 'dark' | 'light';
+  hasMedia: boolean;
+  devicePixelRatio: number;
+  outputScale: number;
+}> {
+  const theme = detectTheme();
+  const hasMedia = hasMediaContent(tweetElement);
+  const devicePixelRatio = window.devicePixelRatio || 1;
+
+  // Hide overlay layers before getting rect
+  currentHiddenLayers = hideOverlayLayers();
+
+  // Wait for render
+  await waitForNextFrame();
+
+  const rect = tweetElement.getBoundingClientRect();
+
+  return {
+    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    theme,
+    hasMedia,
+    devicePixelRatio,
+    outputScale: OUTPUT_SCALE,
+  };
+}
+
+/**
+ * Hide clean targets (engagement buttons, timestamps) for clean capture
+ */
+export function hideCleanTargets(tweetElement: HTMLElement): void {
+  const cleanTargets = collectCleanTargets(tweetElement);
+  currentHiddenElements = hideElements(cleanTargets);
+}
+
+/**
+ * Restore all hidden elements (clean targets and overlay layers)
+ */
+export function restoreCleanTargets(): void {
+  restoreElements(currentHiddenElements);
+  currentHiddenElements = [];
+
+  restoreOverlayLayers(currentHiddenLayers);
+  currentHiddenLayers = [];
 }
