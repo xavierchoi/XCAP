@@ -130,8 +130,6 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-console.log('[Xcap Background] Service Worker loaded');
-
 // Create context menu on extension install/update
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
@@ -140,14 +138,11 @@ chrome.runtime.onInstalled.addListener(() => {
     contexts: ['page'],
     documentUrlPatterns: ['https://x.com/*', 'https://twitter.com/*'],
   });
-  console.log('[Xcap Background] Context menu created');
 });
 
 // Handle context menu click
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== CONTEXT_MENU_ID || !tab?.id) return;
-
-  console.log('[Xcap Background] Context menu clicked');
 
   try {
     // Request tweet info from content script
@@ -226,16 +221,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     await chrome.tabs.create({
       url: chrome.runtime.getURL('editor.html'),
     });
-
-    console.log('[Xcap Background] Capture complete via context menu');
   } catch (error) {
     console.error('[Xcap Background] Context menu capture failed:', error);
   }
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  console.log('[Xcap Background] Message received:', message.type);
-
   if (message.type === 'CAPTURE_TWEET') {
     const request = message as CaptureRequest;
     const windowId = sender.tab?.windowId ?? chrome.windows.WINDOW_ID_CURRENT;
