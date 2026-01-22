@@ -245,18 +245,25 @@ export async function getTweetCaptureData(tweetElement: HTMLElement): Promise<{
   // Hide overlay layers before getting rect
   currentHiddenLayers = hideOverlayLayers();
 
-  // Wait for render
-  await waitForNextFrame();
+  try {
+    // Wait for render
+    await waitForNextFrame();
 
-  const rect = tweetElement.getBoundingClientRect();
+    const rect = tweetElement.getBoundingClientRect();
 
-  return {
-    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-    theme,
-    hasMedia,
-    devicePixelRatio,
-    outputScale: OUTPUT_SCALE,
-  };
+    return {
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      theme,
+      hasMedia,
+      devicePixelRatio,
+      outputScale: OUTPUT_SCALE,
+    };
+  } catch (error) {
+    // Restore layers on error to prevent broken UI
+    restoreOverlayLayers(currentHiddenLayers);
+    currentHiddenLayers = [];
+    throw error;
+  }
 }
 
 /**

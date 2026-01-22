@@ -4,6 +4,8 @@ import {
   TWEET_PROCESS_DEBOUNCE_MS,
   MAX_INIT_RETRIES,
   INIT_RETRY_INTERVAL_MS,
+  SCROLL_SETTLE_DELAY_MS,
+  RENDER_SETTLE_DELAY_MS,
 } from './constants';
 
 // Store the last right-clicked tweet element
@@ -211,7 +213,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         console.error('[Xcap] Failed to get tweet data:', error);
         sendResponse({ success: false, error: String(error) });
       }
-    }, 200);
+    }, SCROLL_SETTLE_DELAY_MS);
 
     return true; // Keep message channel open for async response
   }
@@ -233,7 +235,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         success: true,
         rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
       });
-    }, 100);
+    }, RENDER_SETTLE_DELAY_MS);
 
     return true; // Keep message channel open for async response
   }

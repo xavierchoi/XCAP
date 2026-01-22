@@ -157,12 +157,17 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 
     if (!response?.success || !response.tweetData) {
       console.error('[Xcap Background] No tweet found at position');
+      chrome.notifications.create({
+        type: 'basic',
+        iconUrl: 'icons/icon48.png',
+        title: 'Xcap',
+        message: '트윗 위에서 우클릭해주세요',
+      });
       return;
     }
 
     const { rect, theme, hasMedia, devicePixelRatio, outputScale } = response.tweetData;
     const windowId = tab.windowId ?? chrome.windows.WINDOW_ID_CURRENT;
-    const mode: CaptureMode = 'original';
     const outputDimensions = getOutputDimensions(rect, devicePixelRatio, outputScale);
 
     // Capture original

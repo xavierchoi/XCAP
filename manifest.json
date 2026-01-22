@@ -14,7 +14,8 @@
     "clipboardWrite",
     "activeTab",
     "tabs",
-    "contextMenus"
+    "contextMenus",
+    "notifications"
   ],
   "host_permissions": [
     "https://x.com/*",
